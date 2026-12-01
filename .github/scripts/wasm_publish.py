@@ -189,7 +189,7 @@ def register_tags(raw_tags, run_id):
     if not tags:
         raise ValueError('至少提供一个要登记的插件发布 tag')
     for tag in tags:
-        match = re.fullmatch(r'(wasm|task)-([a-z][a-z0-9-]*)-v(.+)', tag)
+        match = re.fullmatch(r'(wasm|task|collector)-([a-z][a-z0-9-]*)-v(.+)', tag)
         if not match:
             raise ValueError(f'插件发布 tag 格式无效：{tag}')
         kind, slug, version = match.groups()

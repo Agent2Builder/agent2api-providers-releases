@@ -15,7 +15,25 @@ REPOSITORIES = {'ProvidersPlugin/Agent2Providers': 'agent', 'ProvidersPlugin/Age
 TARGET = 'wasm32-unknown-unknown'
 PUBLIC_KEY = bytes.fromhex('7cdac378ff9bf23b72ae1b686f19859b3c802c26eed13c699f7df39f027352d6')
 VERSION = re.compile(r'\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?')
+SEMVER = re.compile(r'\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?')
 MAX_BYTES = 24 * 1024 * 1024
+
+
+def validate_min_app_version(manifest):
+    has_snake = 'min_app_version' in manifest
+    has_camel = 'minAppVersion' in manifest
+    if has_snake and has_camel:
+        snake_val = manifest['min_app_version']
+        camel_val = manifest['minAppVersion']
+        if snake_val is not None and camel_val is not None and snake_val != camel_val:
+            raise ValueError('pack.json 同时声明了不一致的 min_app_version 与 minAppVersion')
+    value = manifest.get('min_app_version')
+    if value is None:
+        value = manifest.get('minAppVersion')
+    if value is None:
+        return
+    if not isinstance(value, str) or not SEMVER.fullmatch(value):
+        raise ValueError(f'pack.json 的 min_app_version / minAppVersion 必须是合法 semver 字符串：{value!r}')
 
 
 def git(folder, *args):
@@ -70,6 +88,7 @@ def prepare(source, repository, ref, expected_sha, sdk):
             raise ValueError('插件身份不一致或包含可执行界面')
         if (manifest.get('provider_category', 'agent') == 'web') != (REPOSITORIES[repository] == 'web'):
             raise ValueError('插件分类与源码仓库不一致')
+        validate_min_app_version(manifest)
         if not (file.parent / 'wasm.json').is_file():
             raise ValueError('插件缺少权限清单')
         packages.append({'provider': provider, 'id': identity, 'version': plugin_version,
@@ -100,6 +119,7 @@ def verify_package(path, package):
         if any(name.startswith('/') or '\\' in name or ':' in name or '..' in name.split('/') or name.startswith('ui/') for name in names):
             raise ValueError('插件包包含不安全路径或可执行界面')
         manifest = json.loads(archive.read('pack.json'))
+        validate_min_app_version(manifest)
         if manifest['id'] != package['id'] or manifest['version'] != package['version'] or manifest['protocol'] != 1:
             raise ValueError('签名包身份与发布清单不一致')
         if list(manifest['entry']) != [TARGET] or manifest['providers'][0]['id'] != package['provider']:
